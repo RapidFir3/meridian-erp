@@ -115,7 +115,9 @@ sealed class MainForm : Form
         var cancel = SmallButton("Vazgeç"); cancel.Size = new Size(90, 38); cancel.Location = new Point(108, 270); cancel.Click += (_, _) => d.Close(); d.Controls.Add(cancel);
         var save = PrimaryButton("Hareketi kaydet"); save.Size = new Size(150, 38); save.Location = new Point(208, 270); save.Click += (_, _) =>
         {
-            int amount = (int)quantity.Value; bool incoming = action.SelectedIndex == 0; if (!incoming && amount > product.Stock) { MessageBox.Show(d, "Stok çıkışı mevcut stoktan fazla olamaz.", "Yetersiz stok"); return; }
+            int amount = (int)quantity.Value; bool incoming = action.SelectedIndex == 0;
+            // Elle yapılan çıkışlar stoğu negatife düşürmesin.
+            if (!incoming && amount > product.Stock) { MessageBox.Show(d, "Stok çıkışı mevcut stoktan fazla olamaz.", "Yetersiz stok"); return; }
             int delta = incoming ? amount : -amount; int index = data.Products.FindIndex(p => p.Sku == product.Sku); data.Products[index] = product with { Stock = product.Stock + delta };
             data.Movements.Add(new StockMovement(DateTime.Now.ToString("dd.MM.yyyy HH:mm"), product.Sku, product.Name, action.Text, delta, note.Text.Trim())); Save(); d.DialogResult = DialogResult.OK; d.Close();
         }; d.Controls.Add(save); if (d.ShowDialog(this) == DialogResult.OK) ShowPage("Inventory");
@@ -131,10 +133,12 @@ sealed class MainForm : Form
             string nextStatus = status.Text;
             if (current.Status == "İptal Edildi" && nextStatus != "İptal Edildi" && current.Quantity > 0)
             {
+                // İptalden geri alınan sipariş için önce ürünleri yeniden ayır.
                 int idx = data.Products.FindIndex(p => p.Sku == current.Sku); if (idx >= 0) { var product = data.Products[idx]; if (product.Stock < current.Quantity) { MessageBox.Show(d, "Bu sipariş için stokta yeterli ürün yok.", "Yetersiz stok"); return; } data.Products[idx] = product with { Stock = product.Stock - current.Quantity }; data.Movements.Add(new StockMovement(DateTime.Now.ToString("dd.MM.yyyy HH:mm"), product.Sku, product.Name, "Sipariş çıkışı", -current.Quantity, current.Id + " yeniden etkinleştirildi")); }
             }
             if (nextStatus == "İptal Edildi" && current.Status != "İptal Edildi" && current.Quantity > 0)
             {
+                // Sipariş iptalinde daha önce düşülen adedi stoğa geri koy.
                 int idx = data.Products.FindIndex(p => p.Sku == current.Sku); if (idx >= 0) { var product = data.Products[idx]; data.Products[idx] = product with { Stock = product.Stock + current.Quantity }; data.Movements.Add(new StockMovement(DateTime.Now.ToString("dd.MM.yyyy HH:mm"), product.Sku, product.Name, "Sipariş iadesi", current.Quantity, current.Id + " iptal edildi")); }
             }
             data.Orders[data.Orders.IndexOf(current)] = current with { Status = nextStatus }; Save(); d.DialogResult = DialogResult.OK; d.Close();
@@ -154,6 +158,7 @@ sealed class MainForm : Form
         {
             if (string.IsNullOrWhiteSpace(customer.Text) || productBox.SelectedItem is not Product selected) { MessageBox.Show(d, "Müşteri adı ve ürün seçimi zorunludur.", "Sipariş bilgilerini kontrol edin"); return; }
             int amount = (int)quantity.Value; if (amount > selected.Stock) { MessageBox.Show(d, "Sipariş miktarı mevcut stoktan fazla.", "Yetersiz stok"); return; }
+            // Tutarı ürün fiyatından hesapla, elle girilen toplamların hatalı olmasını önle.
             string id = "#SIP-" + Random.Shared.Next(2409, 9999); decimal sum = selected.Price * amount; data.Orders.Insert(0, new Order(id, customer.Text.Trim(), DateTime.Now.ToString("dd.MM.yyyy HH:mm"), "Hazırlanıyor", sum, selected.Sku, amount));
             int i = data.Products.FindIndex(p => p.Sku == selected.Sku); data.Products[i] = selected with { Stock = selected.Stock - amount }; data.Movements.Add(new StockMovement(DateTime.Now.ToString("dd.MM.yyyy HH:mm"), selected.Sku, selected.Name, "Sipariş çıkışı", -amount, id)); Save(); d.DialogResult = DialogResult.OK; d.Close();
         }; d.Controls.Add(save); if (d.ShowDialog(this) == DialogResult.OK) ShowPage("Orders");

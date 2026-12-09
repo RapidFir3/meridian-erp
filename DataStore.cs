@@ -18,6 +18,7 @@ public sealed class DataStore
                 var existing = JsonSerializer.Deserialize<StoreData>(File.ReadAllText(path));
                 if (existing is not null)
                 {
+                    // Eski kayıt dosyalarında tedarikçi ve açıklama alanları henüz yoktu.
                     existing.Products = existing.Products.Select(p => p with { Supplier = p.Supplier ?? "", Description = p.Description ?? "" }).ToList();
                     existing.Movements ??= [];
                     return existing;
@@ -33,12 +34,14 @@ public sealed class DataStore
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var tempPath = path + ".tmp";
+        // Yazma yarıda kesilirse asıl dosya bozulmasın; tamamlanınca tek seferde değiştir.
         File.WriteAllText(tempPath, JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true }));
         File.Move(tempPath, path, true);
     }
 
     private static StoreData CreateSampleData()
     {
+        // İlk açılışta boş ekran yerine küçük bir mağaza örneğiyle başlıyoruz.
         var products = new List<Product>
         {
             new("MR-1042", "Kablosuz Fare", "Aksesuarlar", 34, 12, 799m, "Tekno Tedarik"),
